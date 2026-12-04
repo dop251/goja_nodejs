@@ -2531,3 +2531,45 @@ func TestBuffer_writeUIntLE(t *testing.T) {
 
 	runTestCases(t, tcs)
 }
+
+func TestBufferIsBuffer(t *testing.T) {
+	vm := goja.New()
+	new(require.Registry).Enable(vm)
+
+	_, err := vm.RunString(`
+	const Buffer = require("node:buffer").Buffer;
+	const isBuffer = Buffer.isBuffer;
+	const cases = [
+		[Buffer.alloc(0), true],
+		[Buffer.alloc(10), true],
+		[Buffer.from("foo"), true],
+		[Buffer.from([1, 2]), true],
+		[Buffer.from(new ArrayBuffer(2)), true],
+		[Buffer.concat([Buffer.from("a"), Buffer.from("b")]), true],
+		[Object.create(Buffer.prototype), true],
+		[new Proxy(Buffer.from("a"), {}), true],
+		[Buffer.prototype, false],
+		[new Uint8Array(2), false],
+		[new ArrayBuffer(2), false],
+		[new DataView(new ArrayBuffer(2)), false],
+		[{}, false],
+		[[], false],
+		["foo", false],
+		[42, false],
+		[true, false],
+		[null, false],
+		[undefined, false],
+	];
+	for (let i = 0; i < cases.length; i++) {
+		if (isBuffer(cases[i][0]) !== cases[i][1]) {
+			throw new Error("unexpected isBuffer result for case " + i);
+		}
+	}
+	if (isBuffer() !== false) {
+		throw new Error("missing argument should return false");
+	}
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}

@@ -326,6 +326,10 @@ func (b *Buffer) _from(args ...goja.Value) *goja.Object {
 	panic(errors.NewTypeError(b.r, errors.ErrCodeInvalidArgType, "The first argument must be of type string or an instance of Buffer, ArrayBuffer, or Array or an Array-like Object. Received %s", arg))
 }
 
+func (b *Buffer) isBuffer(call goja.FunctionCall) goja.Value {
+	return b.r.ToValue(b.r.InstanceOf(call.Argument(0), b.bufferCtorObj))
+}
+
 func (b *Buffer) from(call goja.FunctionCall) goja.Value {
 	return b._from(call.Arguments...)
 }
@@ -1235,6 +1239,7 @@ func Require(runtime *goja.Runtime, module *goja.Object) {
 	ctor.Set("prototype", proto)
 	ctor.Set("poolSize", 8192)
 	ctor.Set("from", b.from)
+	ctor.Set("isBuffer", b.isBuffer)
 	ctor.Set("alloc", b.alloc)
 	ctor.Set("concat", b.concat)
 
