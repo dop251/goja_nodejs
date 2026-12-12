@@ -54,34 +54,40 @@ type EventLoop struct {
 	registry      *require.Registry
 }
 
+// NewEventLoop creates an event loop with require and console installed.
 func NewEventLoop(opts ...Option) *EventLoop {
-	vm := goja.New()
-
-	loop := &EventLoop{
-		vm:            vm,
-		jobChan:       make(chan func()),
-		wakeupChan:    make(chan struct{}, 1),
-		enableConsole: true,
-	}
-	loop.stopCond = sync.NewCond(&loop.stopLock)
-
+	loop := NewVanillaEventLoop()
+	loop.enableConsole = true
 	for _, opt := range opts {
 		opt(loop)
 	}
 	if loop.registry == nil {
 		loop.registry = new(require.Registry)
 	}
-	loop.registry.Enable(vm)
+	loop.registry.Enable(loop.vm)
 	if loop.enableConsole {
-		console.Enable(vm)
+		console.Enable(loop.vm)
 	}
+	return loop
+}
+
+// NewVanillaEventLoop creates an event loop without installing require or console.
+// Only the timer and immediate functions are added to its runtime. Use Run to
+// configure the runtime or enable modules explicitly.
+func NewVanillaEventLoop() *EventLoop {
+	vm := goja.New()
+	loop := &EventLoop{
+		vm:         vm,
+		jobChan:    make(chan func()),
+		wakeupChan: make(chan struct{}, 1),
+	}
+	loop.stopCond = sync.NewCond(&loop.stopLock)
 	vm.Set("setTimeout", loop.setTimeout)
 	vm.Set("setInterval", loop.setInterval)
 	vm.Set("setImmediate", loop.setImmediate)
 	vm.Set("clearTimeout", loop.clearTimeout)
 	vm.Set("clearInterval", loop.clearInterval)
 	vm.Set("clearImmediate", loop.clearImmediate)
-
 	return loop
 }
 

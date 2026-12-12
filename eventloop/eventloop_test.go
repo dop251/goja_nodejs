@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+	"github.com/dop251/goja_nodejs/require"
 
 	"go.uber.org/goleak"
 )
@@ -638,4 +639,58 @@ func TestEventLoop_Terminate(t *testing.T) {
 	}
 	<-ch
 	loop.Terminate()
+}
+
+func TestNewVanillaEventLoop(t *testing.T) {
+	t.Parallel()
+	loop := NewVanillaEventLoop()
+	var runErr error
+	var called int
+	loop.Run(func(vm *goja.Runtime) {
+		if vm.Get("require") != nil || vm.Get("console") != nil {
+			t.Error("vanilla event loop installed require or console")
+		}
+		for _, name := range []string{"setTimeout", "setInterval", "setImmediate", "clearTimeout", "clearInterval", "clearImmediate"} {
+			if _, ok := goja.AssertFunction(vm.Get(name)); !ok {
+				t.Errorf("%s is not a function", name)
+			}
+		}
+		vm.Set("called", func() { called++ })
+		_, runErr = vm.RunString(`
+			setTimeout(called, 0);
+			setImmediate(called);
+			var interval = setInterval(function () {
+				clearInterval(interval);
+				called();
+			}, 1);
+		`)
+	})
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+	if called != 3 {
+		t.Fatalf("timer callbacks called %d times, want 3", called)
+	}
+}
+
+func TestNewVanillaEventLoopConfigureModules(t *testing.T) {
+	t.Parallel()
+	loop := NewVanillaEventLoop()
+	registry := new(require.Registry)
+	registry.RegisterNativeModule("test", func(vm *goja.Runtime, module *goja.Object) {
+		module.Set("exports", vm.ToValue(42))
+	})
+	var runErr error
+	loop.Run(func(vm *goja.Runtime) {
+		registry.Enable(vm)
+		_, runErr = vm.RunString(`setTimeout(function () { result = require("test"); }, 0)`)
+	})
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+	loop.Run(func(vm *goja.Runtime) {
+		if got := vm.Get("result").ToInteger(); got != 42 {
+			t.Errorf("configured module returned %d, want 42", got)
+		}
+	})
 }
